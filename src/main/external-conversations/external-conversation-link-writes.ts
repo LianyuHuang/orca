@@ -231,7 +231,8 @@ export function writeChatLink(
   const movedBot = Boolean(found?.link.bot && chat.bot && found.link.bot.botId !== chat.bot.botId)
   const existing = movedBot ? null : found
   const title =
-    existing?.link.title ?? (text === undefined ? '' : externalConversationTitle(key.source, text))
+    (chat.startsOver ? undefined : existing?.link.title) ??
+    (text === undefined ? '' : externalConversationTitle(key.source, text))
   // Sends follow the first link found, and events and replies name a chat's conversation by its pane.
   // A bot's chat is the exception: its Home chat answers whichever conversation wrote to it last.
   // A bot's own thread is new to the owner until its chat is first opened; a relink keeps that.
@@ -242,12 +243,17 @@ export function writeChatLink(
     (link) => link.sessionId === sessionId && link.paneKey === base.paneKey
   )?.adoptedTurn
   const kept = existing?.link
+  const earlierChats =
+    kept && chat.startsOver && kept.bot?.kind === 'bot'
+      ? [...(kept.earlierChats ?? []), kept.sessionId]
+      : kept?.earlierChats
   const slackPlace =
     key.source === 'slack' && parseSlackPlace(key.externalId) === null
       ? (kept?.slackPlace ?? base.slackPlace ?? found?.link.slackPlace)
       : undefined
   const link: ExternalConversationLink = {
     ...base,
+    ...(earlierChats?.length ? { earlierChats } : {}),
     ...(slackPlace ? { slackPlace } : kept?.slackPlaceChecked ? { slackPlaceChecked: true } : {}),
     ...(found?.link.teamsChannel ? { teamsChannel: true } : {}),
     // A rebind changes the recipient, never custody of the running turn's private opener.
