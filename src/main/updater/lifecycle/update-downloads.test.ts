@@ -178,3 +178,18 @@ it('keeps retrying the offered download directly after a network error', async (
   await flushAsync()
   expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.326' })
 })
+
+it('reveals a suppressed offer when switching automatic updates to off after first failure', async () => {
+  jsUpdater.removeAllListeners()
+  let mode: 'auto' | 'off' = 'auto'
+  const u = new UpdaterSetup()
+  u.setupAutoUpdater(null, { getLastUpdateCheckAt: Date.now, getAutomaticUpdateMode: () => mode })
+  nextDownloadFailure = new Error('net::ERR_CONNECTION_RESET')
+  u.checkForUpdates()
+  await flushAsync()
+  const base = { state: 'available', version: '1.4.325', changelog: null }
+  expect(u.getUpdateStatus()).toEqual({ ...base, automaticDownload: true })
+  mode = 'off'
+  u.applyAutomaticUpdatesSetting()
+  expect(u.getUpdateStatus()).toEqual(base)
+})
