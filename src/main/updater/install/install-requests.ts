@@ -1,4 +1,5 @@
 import type { InstallReadiness, QuitAndInstallAdmission } from '#shared/updater/update-status-types'
+import { hasActiveAgentCliUpdate } from '../../agent-cli-update/agent-cli-update-gate'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import type { AvailableUpdate } from '../lifecycle/available-update'
 import type { TeamUpdateRules } from '../lifecycle/team-update-rules'
@@ -52,6 +53,10 @@ export class InstallRequests {
     // The earlier admitted install owns the restart; refusing would abort its renderer preparation.
     if (handoff.isAdmitted) {
       return { accepted: true, deferred: true }
+    }
+    // Another window can own the CLI update.
+    if (trigger === 'manual' && hasActiveAgentCliUpdate()) {
+      return { accepted: false, reason: 'busy' }
     }
     // A background check can turn a downloaded offer back into `available` or clear it entirely.
     if (trigger === 'manual' && !this.isManualOfferReady()) {
@@ -110,7 +115,7 @@ export class InstallRequests {
   /** Previews a manual restart without holding, aborting, or publishing status. */
   getInstallReadiness(expectedVersion?: string): InstallReadiness {
     const { feed, status, teamRules, handoff } = this.updater
-    if (feed.isSelectingBuild || handoff.isAdmitted) {
+    if (feed.isSelectingBuild || handoff.isAdmitted || hasActiveAgentCliUpdate()) {
       return { ok: false, reason: 'busy' }
     }
     const version = status.pendingInstallVersion()

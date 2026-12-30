@@ -10,7 +10,6 @@ function downloadPercent(status: AppState['updateStatus']): number {
   return status.state === 'downloading' ? Math.max(0, Math.min(100, Math.round(status.percent))) : 0
 }
 
-// Only these three read the percent, so a tick re-renders nothing else in the status bar.
 export function AppUpdateProgressRing(): React.JSX.Element {
   const percent = useAppStoreKey('updateStatus', downloadPercent)
   return (
@@ -38,18 +37,15 @@ export function AppUpdateProgressRing(): React.JSX.Element {
   )
 }
 
-export function AppUpdateProgressLabel({ version }: { version: string }): string {
+export function AppUpdateProgressLabel({ version }: { version?: string }): string {
   const t = useTranslate()
   const percent = useAppStoreKey('updateStatus', downloadPercent)
+  if (!version) {
+    return t('statusBar.attention.downloading', 'Downloading… {{percent}}%', { percent })
+  }
   return t(
     'auto.components.status.bar.UpdateStatusSegment.248ee5d8ef',
     'Orca v{{value0}} downloading… {{value1}}%',
     { value0: version, value1: percent }
   )
-}
-
-export function AppUpdateProgressStatus(): string {
-  const t = useTranslate()
-  const percent = useAppStoreKey('updateStatus', downloadPercent)
-  return t('statusBar.attention.downloading', 'Downloading… {{percent}}%', { percent })
 }

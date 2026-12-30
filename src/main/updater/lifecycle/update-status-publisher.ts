@@ -1,6 +1,10 @@
-import type { BrowserWindow } from 'electron'
+import { app, type BrowserWindow } from 'electron'
 import { broadcastToFullWindowsOrFallback } from '../../host/full-window-broadcast-port'
-import { isMissingReleaseArtifactFailure, statusesEqual } from '../releases/updater-fallback'
+import {
+  compareVersions,
+  isMissingReleaseArtifactFailure,
+  statusesEqual
+} from '../releases/updater-fallback'
 import { isWindowsSignatureCheckUnavailableFailure } from '#shared/updater/updater-windows-signature-check'
 import type { UpdateCheckOptions, UpdateStatus } from '#shared/updater/update-status-types'
 import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
@@ -126,11 +130,17 @@ export class UpdateStatusPublisher {
     if (failedDownload && isMissingReleaseArtifactFailure(message, sourceError)) {
       this.updater.available.markMissingArtifact()
     }
+    // Restoring the ordinary feed after a pinned failure revokes downgrade permission.
+    const downgrade =
+      failedDownload &&
+      this.updater.feed.isPinnedBuild &&
+      compareVersions(failedDownload.version, app.getVersion()) < 0
     this.send({
       state: 'error',
       ...coded,
       userInitiated,
-      ...(failedDownload ? { failurePhase: 'download', version: failedDownload.version } : {})
+      ...(failedDownload ? { failurePhase: 'download', version: failedDownload.version } : {}),
+      ...(downgrade ? { retryable: false } : {})
     })
   }
 
@@ -205,7 +215,11 @@ export class UpdateStatusPublisher {
         : { ...preparedStatus, source: feed.source }
     return nudges.decorate(
       'version' in sourcedStatus &&
-        !(sourcedStatus.state === 'error' && sourcedStatus.failurePhase === 'download') &&
+        !(
+          sourcedStatus.state === 'error' &&
+          sourcedStatus.failurePhase === 'download' &&
+          sourcedStatus.messageCode !== 'macStagingTimeout'
+        ) &&
         available.isAutomaticDownload(sourcedStatus.version)
         ? { ...sourcedStatus, automaticDownload: true }
         : sourcedStatus

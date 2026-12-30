@@ -12,7 +12,7 @@ import {
   type AgentCliUpdateRow
 } from '../updates/AgentCliUpdateList'
 import type { AppUpdateFailure } from '../updates/app-update-failure'
-import { AppUpdateProgressStatus } from '../updates/AppUpdateProgress'
+import { AppUpdateProgressLabel } from '../updates/AppUpdateProgress'
 import { StatusBarListRow } from '../updates/StatusBarListRow'
 import type { ResumeHostSummary } from './attention-summary'
 import type { AttentionUpdateId, AttentionUpdateNotice } from './attention-update-notices'
@@ -153,8 +153,8 @@ function UpdateRow({
       version={app?.version}
       status={
         app?.phase === 'downloading' ? (
-          <AppUpdateProgressStatus />
-        ) : failure?.phase === 'download' ? (
+          <AppUpdateProgressLabel />
+        ) : app?.phase === 'failed' && app.downloadFailed ? (
           t('statusBar.attention.downloadFailed', 'Download failed')
         ) : (
           notice.status

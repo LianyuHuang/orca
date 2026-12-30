@@ -168,12 +168,37 @@ function keepFocusInside(content: HTMLElement | null, last: HTMLElement | null):
   if (!content || document.activeElement !== document.body) {
     return
   }
-  if (last?.isConnected && content.contains(last)) {
+  if (last && content.contains(last) && !last.matches(':disabled')) {
     last.focus()
     return
   }
   const next = content.querySelector<HTMLElement>('[data-attention-row-action]:not(:disabled)')
   ;(next ?? content).focus()
+}
+
+function useRetryBlocked(
+  install: boolean,
+  groups: readonly AgentCliUpdateGroup[],
+  setOpen: (open: boolean) => void
+): boolean {
+  const retryingVersion = useAppStoreKey('updateRetryVersion')
+  // The finished download has its own notice; the panel that asked for it is done.
+  useEffect(() => {
+    const closeWhenReady = (): void => {
+      const status = useAppStore.getState().updateStatus
+      if (
+        (status.state === 'downloaded' && status.version === retryingVersion) ||
+        (status.state === 'error' && status.recovery?.version === retryingVersion)
+      ) {
+        setOpen(false)
+      }
+    }
+    return retryingVersion ? subscribeAppStoreKeys(['updateStatus'], closeWhenReady) : undefined
+  }, [retryingVersion, setOpen])
+  // A restart must not cut off a CLI update running on this computer.
+  return install
+    ? groups.some((group) => group.hostKey === '' && group.rows.some(agentCliUpdateBusy))
+    : retryingVersion !== null
 }
 
 function OpenablePill({
@@ -199,7 +224,6 @@ function OpenablePill({
   const lastFocused = useRef<HTMLElement | null>(null)
   const appNotice = input.notices.find((notice) => notice.app)
   const app = appNotice?.app
-  const retryingVersion = useAppStoreKey('updateRetryVersion')
   const [shownFailure, setShownFailure] = useState<object | null>(null)
   const appFailure = app?.failure?.source === shownFailure ? app?.failure : null
   // A failure dialog opened from a row closes back onto that row.
@@ -221,6 +245,7 @@ function OpenablePill({
   }, [open, modalOpen])
   const setPopoverOpen = (next: boolean): void => {
     setOpen(next)
+    setShownFailure(null)
     setRefused(NO_BUSY)
     appStoreActions.endUpdateRetry()
     if (next) {
@@ -250,13 +275,11 @@ function OpenablePill({
     }
     setRefused(next)
   }
-  // A restart must not cut off a CLI update running on this computer.
-  const appRetryBlocked =
-    app?.failure?.phase === 'install'
-      ? input.cliGroups.some(
-          (group) => group.hostKey === '' && group.rows.some((row) => agentCliUpdateBusy(row))
-        )
-      : retryingVersion !== null
+  const appRetryBlocked = useRetryBlocked(
+    app?.failure?.phase === 'install',
+    input.cliGroups,
+    setOpen
+  )
   const actions: AttentionPopoverActions = {
     onShowHost: closing(handlers.onShowHost),
     onResumeHost: (key) => settle([{ key, admission: handlers.onResumeHost(key) }]),
@@ -279,15 +302,6 @@ function OpenablePill({
         },
     onShowAppFailure: (failure) => setShownFailure(failure.source)
   }
-  // The finished download has its own notice; the panel that asked for it is done.
-  useEffect(() => {
-    const closeWhenReady = (): void => {
-      if (useAppStore.getState().updateStatus.state === 'downloaded') {
-        setOpen(false)
-      }
-    }
-    return retryingVersion ? subscribeAppStoreKeys(['updateStatus'], closeWhenReady) : undefined
-  }, [retryingVersion])
   const soleApp = headline.kind === 'updates' && headline.count === 1 ? app : undefined
   const downloadingVersion =
     soleApp?.phase === 'downloading' && !soleApp.automatic ? soleApp.version : null

@@ -6,17 +6,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getReleaseNotesUrlForVersion } from '#shared/updater/release-channel'
 import type { AppUpdateFailure } from './app-update-failure'
 
-export function AppUpdateFailedDialog({
-  failure,
-  retryDisabled,
-  onRetry,
-  onClose
-}: {
+export function AppUpdateFailedDialog(props: {
   failure: AppUpdateFailure
   retryDisabled: boolean
   onRetry: () => void
   onClose: () => void
 }): React.JSX.Element {
+  const { failure, onClose, onRetry, retryDisabled } = props
   const t = useTranslate()
   return (
     <AgentCommandFailedDialog

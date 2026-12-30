@@ -31,6 +31,7 @@ export type AppUpdateState = Readonly<{
   phase: 'failed' | AppState['updateStatus']['state']
   version: string | null
   automatic?: boolean
+  downloadFailed: boolean
   /** Set when the panel can retry it; every other failure opens the update card. */
   failure: AppUpdateFailure | null
 }>
@@ -160,6 +161,10 @@ export function appUpdateRowNotice(
         phase: failed ? 'failed' : status.state,
         version: version ?? recovery?.version ?? null,
         automatic: status.automaticDownload,
+        downloadFailed:
+          status.state === 'error' &&
+          status.failurePhase === 'download' &&
+          status.messageCode !== 'macStagingTimeout',
         failure
       }
     }

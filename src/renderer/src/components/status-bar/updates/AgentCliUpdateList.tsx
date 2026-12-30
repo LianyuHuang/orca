@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
@@ -35,7 +36,7 @@ export type AgentCliUpdateGroup = {
 
 /** This computer's rows alone need no computer names. */
 export function agentCliUpdateGroupsNamed(groups: readonly AgentCliUpdateGroup[]): boolean {
-  return groups.some((group) => group.hostKey !== '')
+  return groups.some((group) => group.hostKey !== '' || (group.label && isPairedWebClientWindow()))
 }
 
 export function runAgentCliUpdateRow(row: AgentCliUpdateRow): void {
@@ -135,7 +136,7 @@ function AgentCliUpdateListRow({
     }
     if (!manualTarget) {
       return {
-        label: run ? t('common.retry', 'Retry') : t('agentCliUpdate.update', 'Update'),
+        label: run ? t('statusBar.attention.retry', 'Retry') : t('agentCliUpdate.update', 'Update'),
         onClick: () => onUpdate(row)
       }
     }

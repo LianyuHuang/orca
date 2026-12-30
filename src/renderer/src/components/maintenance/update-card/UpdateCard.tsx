@@ -43,7 +43,7 @@ export function UpdateCard(): React.JSX.Element | null {
   const setCollapsed = appStoreActions.setUpdateCardCollapsed
   const reassuranceSeen = useAppStoreKey('updateReassuranceSeen')
   const markReassuranceSeen = appStoreActions.markUpdateReassuranceSeen
-  const hasStartedDownload = useRef(false)
+  const requestedDownload = useRef<string | null>(null)
   const dismissAnimationTimerRef = useRef<number | null>(null)
   const collapseAnimationTimerRef = useRef<number | null>(null)
   const [mediaFailed, setMediaFailed] = useState(false)
@@ -68,7 +68,6 @@ export function UpdateCard(): React.JSX.Element | null {
   const prevVersionRef = useRef<string | null>(null)
   if (status.state === 'available' && status.version !== prevVersionRef.current) {
     prevVersionRef.current = status.version
-    hasStartedDownload.current = false
     setMediaFailed(false)
     setMediaLoaded(false)
   }
@@ -93,14 +92,14 @@ export function UpdateCard(): React.JSX.Element | null {
     return () => window.clearTimeout(timer)
   }, [shouldAutoDismissLatest])
   useEffect(() => {
-    // macOS may still finish this download later; that must not restart Orca unasked.
-    if (status.state === 'error' && status.messageCode === 'macStagingTimeout') {
-      hasStartedDownload.current = false
-    }
-    if (status.state !== 'downloaded' || !hasStartedDownload.current) {
+    if (status.state === 'downloading' && requestedDownload.current === status.version) {
       return
     }
-    hasStartedDownload.current = false
+    const requested = requestedDownload.current
+    requestedDownload.current = null
+    if (status.state !== 'downloaded' || requested !== status.version) {
+      return
+    }
     if (
       !status.installing &&
       !status.automaticDownload &&
@@ -145,11 +144,13 @@ export function UpdateCard(): React.JSX.Element | null {
   }
 
   const handleUpdate = (): void => {
-    hasStartedDownload.current = true
+    requestedDownload.current = cachedVersion
     if (!reassuranceSeen) {
       markReassuranceSeen()
     }
-    void window.api.updater.download()
+    void window.api.updater.download().catch(() => {
+      requestedDownload.current = null
+    })
   }
   const handleClose = (): void => {
     dismissUpdate()
@@ -256,7 +257,9 @@ export function UpdateCard(): React.JSX.Element | null {
       errorCard={errorCard}
       linuxPackageRecovery={linuxPackageRecovery}
       isLocalBuild={isLocalBuild}
-      hasStartedDownload={hasStartedDownload.current}
+      hasStartedDownload={
+        status.state === 'downloaded' && requestedDownload.current === status.version
+      }
       localCliBusy={localCliBusy}
       prefersReducedMotion={prefersReducedMotion}
       mediaFailed={mediaFailed}

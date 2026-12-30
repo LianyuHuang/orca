@@ -12,20 +12,7 @@ export type StatusBarListRowAction = Readonly<{
   onClick: (event: React.MouseEvent) => void
 }>
 
-/** One entry of the status bar panel's three-column grid: name over version and state, action last. */
-export function StatusBarListRow({
-  icon,
-  name,
-  detail,
-  target,
-  version,
-  versionTitle,
-  status,
-  failed,
-  onShowFailure,
-  aside,
-  action
-}: {
+export function StatusBarListRow(row: {
   icon: React.ReactNode
   name: React.ReactNode
   /** Shown on hover of a plain name, and read out with the action. */
@@ -36,18 +23,18 @@ export function StatusBarListRow({
   versionTitle?: string
   status?: React.ReactNode
   failed?: boolean
-  /** Makes the failed state open its error details. */
   onShowFailure?: () => void
   aside?: React.ReactNode
   action?: StatusBarListRowAction | null
 }): React.JSX.Element {
+  const { name, detail, action, status, version, onShowFailure } = row
   const t = useTranslate()
   const detailId = useId()
   const named = (label: string): string =>
-    t('statusBar.attention.actionFor', '{{action}}, {{name}}', { action: label, name: target })
+    t('statusBar.attention.actionFor', '{{action}}, {{name}}', { action: label, name: row.target })
   return (
     <div className="col-span-full grid min-h-12 grid-cols-subgrid items-center py-1 ps-2 pe-1.5">
-      <span className="flex size-4 items-center justify-center">{icon}</span>
+      <span className="flex size-4 items-center justify-center">{row.icon}</span>
       <div className={cn('flex min-w-0 items-center gap-1', !action && 'col-span-2')}>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 text-[13px] leading-[18px]">
@@ -65,12 +52,12 @@ export function StatusBarListRow({
           {/* Wraps, so a longer translation is never cut. */}
           <div className="flex flex-wrap gap-x-[7px] text-xs text-muted-foreground tabular-nums">
             {version ? (
-              <span dir="ltr" title={versionTitle ?? version} className="max-w-full truncate">
+              <span dir="ltr" title={row.versionTitle ?? version} className="max-w-full truncate">
                 {version}
               </span>
             ) : null}
             {/* dir="auto": the translated string sets its own direction. */}
-            <span dir="auto" className={cn(failed && 'text-destructive')}>
+            <span dir="auto" className={cn(row.failed && 'text-destructive')}>
               {onShowFailure ? (
                 <button
                   type="button"
@@ -88,7 +75,7 @@ export function StatusBarListRow({
             </span>
           </div>
         </div>
-        {aside}
+        {row.aside}
       </div>
       {action ? (
         <Button

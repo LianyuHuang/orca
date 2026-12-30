@@ -20,6 +20,7 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
     setUpdateStatus: (status) => {
       const {
         updateStatus: previousStatus,
+        updateRetryVersion,
         retainedUpdateTarget,
         updateUserInitiatedCycle,
         updateSettingsRun
@@ -40,11 +41,15 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
         updateStatus: status,
         retainedUpdateTarget: reconcileRetainedUpdateTarget(retainedUpdateTarget, status)
       }
-      if (update.retainedUpdateTarget !== retainedUpdateTarget) {
+      const installing = status.state === 'downloaded' && status.installing === true
+      if (update.retainedUpdateTarget !== retainedUpdateTarget || installing) {
         update.updateInstallFailure = null
       }
       // A retry may look for a newer release first.
-      if (status.state !== 'checking' && status.state !== 'downloading') {
+      if (
+        status.state !== 'checking' &&
+        (status.state !== 'downloading' || status.version !== updateRetryVersion)
+      ) {
         update.updateRetryVersion = null
       }
       if (status.state === 'checking') {
@@ -57,9 +62,7 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
         (status.state === 'downloading' &&
           !status.automaticDownload &&
           previousStatus.state !== 'downloading') ||
-        (status.state === 'downloaded' &&
-          status.installing === true &&
-          !(previousStatus.state === 'downloaded' && previousStatus.installing))
+        (installing && !(previousStatus.state === 'downloaded' && previousStatus.installing))
       // The first status after a Settings action belongs to it; a later run start came from elsewhere.
       if (updateSettingsRun === 'requested') {
         update.updateSettingsRun = 'running'
@@ -126,13 +129,21 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
     },
     updateRetryVersion: null,
     retryUpdateDownload: (version) => {
+      const { updateStatus, updateRetryVersion } = get()
+      if (
+        updateRetryVersion ||
+        updateStatus.state !== 'error' ||
+        updateStatus.version !== version
+      ) {
+        return
+      }
       set({ updateRetryVersion: version, updateSettingsRun: null })
       void window.api.updater
         .download()
         .catch(console.error)
         .finally(() => {
           // Main didn't take it, so Retry must work again.
-          if (get().updateStatus.state === 'error') {
+          if (get().updateStatus === updateStatus) {
             set({ updateRetryVersion: null })
           }
         })

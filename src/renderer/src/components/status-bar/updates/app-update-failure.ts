@@ -29,13 +29,9 @@ export function appUpdateFailure(
     return null
   }
   if (status.state === 'downloaded') {
+    const { version } = status
     return installFailure && !status.installing
-      ? {
-          phase: 'install',
-          version: status.version,
-          detail: installFailure.message,
-          source: installFailure
-        }
+      ? { phase: 'install', version, detail: installFailure.message, source: installFailure }
       : null
   }
   if (

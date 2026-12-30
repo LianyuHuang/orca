@@ -16,6 +16,10 @@ type Gate = {
 // One per supported agent, kept for the process lifetime.
 const gates = new Map<AgentCliUpdateAgent, Gate>()
 
+export function hasActiveAgentCliUpdate(): boolean {
+  return Array.from(gates.values()).some((gate) => gate.update !== null)
+}
+
 function gateFor(agent: AgentCliUpdateAgent): Gate {
   let gate = gates.get(agent)
   if (!gate) {

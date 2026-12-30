@@ -121,16 +121,8 @@ function useRestartStoreSnapshots(
   return useSyncExternalStore(source.subscribe, source.read, source.read)
 }
 
-let steadyDownload: AppState['updateStatus'] = { state: 'idle' }
-
-/** One object per download, so its percent ticks rebuild nothing here. */
 function withoutDownloadTicks(status: AppState['updateStatus']): AppState['updateStatus'] {
-  const sameDownload =
-    status.state === 'downloading' &&
-    steadyDownload.state === 'downloading' &&
-    steadyDownload.version === status.version
-  steadyDownload = sameDownload ? steadyDownload : status
-  return steadyDownload
+  return status.state === 'downloading' ? { ...status, percent: 0 } : status
 }
 
 /** Everything the status bar's attention pill reports: agents to resume per computer, and updates. */
@@ -143,7 +135,7 @@ export function useStatusBarAttention(): StatusBarAttention {
   const runtimes = useNativeChatRestartRuntimes()
   const remote = useRestartStoreSnapshots(useStableStores(runtimes.map((runtime) => runtime.store)))
 
-  const updateStatus = useAppStoreKey('updateStatus', withoutDownloadTicks)
+  const updateStatus = useAppStoreKey('updateStatus', useShallow(withoutDownloadTicks))
   const installFailure = useAppStoreKey('updateInstallFailure')
   const retryingVersion = useAppStoreKey('updateRetryVersion')
   const serverUpdates = useRemoteServerUpdates()
