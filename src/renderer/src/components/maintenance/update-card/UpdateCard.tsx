@@ -253,11 +253,6 @@ export function UpdateCard(): React.JSX.Element | null {
     return cardContent
   }
 
-  const animationClass = prefersReducedMotion
-    ? ''
-    : exiting
-      ? 'update-card-exit'
-      : 'update-card-enter'
   return (
     <Card
       ref={cardRootRef}
@@ -267,7 +262,8 @@ export function UpdateCard(): React.JSX.Element | null {
       aria-live="polite"
       tabIndex={-1}
       onKeyDown={handleKeyDown}
-      className={`relative ${animationClass}`}
+      className="relative"
+      data-update-card-motion={prefersReducedMotion ? undefined : exiting ? 'exit' : 'enter'}
     >
       {cardContent}
     </Card>

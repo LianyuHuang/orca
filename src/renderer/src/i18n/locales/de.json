@@ -6595,7 +6595,7 @@
           "statusIdle": "Aktualisierungsstatus",
           "statusChecking": "Es wird nach Aktualisierungen gesucht",
           "statusLatest": "Die neueste Version ist installiert",
-          "statusAvailable": "Aktualisierung verfügbar",
+          "statusAvailable": "Update verfügbar",
           "statusDownloading": "Aktualisierung wird heruntergeladen",
           "statusDownloaded": "Aktualisierung zur Installation bereit",
           "statusError": "Aktualisierungsfehler"

@@ -1,24 +1,19 @@
 import type { ReactNode } from 'react'
-import { Button } from '../../ui/button'
 import { NoticeCloseButton } from '../../ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import './update-card.css'
 
-export function UpdateCardLink({
-  children,
-  ...props
-}: Omit<React.ComponentProps<typeof Button>, 'variant' | 'size' | 'className'>): React.JSX.Element {
+/** Muted text with a faint underline, so it reads as a link before hover. */
+export function UpdateCardLink(
+  props: Omit<React.ComponentProps<'button'>, 'type' | 'className'>
+): React.JSX.Element {
   return (
-    <Button
+    <button
       type="button"
-      variant="link-muted"
-      size="inlineText"
-      className="font-normal underline decoration-current/40 underline-offset-3 hover:decoration-current"
+      className="cursor-pointer rounded-sm underline decoration-current/40 underline-offset-3 outline-none hover:text-foreground hover:decoration-current focus-visible:ring-[3px] focus-visible:ring-ring/50"
       {...props}
-    >
-      {children}
-    </Button>
+    />
   )
 }
 
@@ -66,12 +61,8 @@ export function UpdateOfferCardContent({
           onClick={onClose}
         />
       ) : null}
-      <div
-        role="img"
-        aria-label={t('statusBar.attention.orca', 'Orca')}
-        className="update-card-art"
-      >
-        <div className="update-card-logo" />
+      <div role="img" aria-label={t('statusBar.attention.orca', 'Orca')} data-update-card-art="">
+        <div data-update-card-logo="" />
       </div>
       <div className="px-4 pt-3.5 pb-4">
         <h3 className="text-base leading-[22px] font-semibold tracking-[-0.01em] text-balance">

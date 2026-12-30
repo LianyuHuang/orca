@@ -134,6 +134,29 @@ function attentionPillAria(headline: AttentionHeadline, dot: boolean, t: Transla
     : label
 }
 
+/** `soleApp`: set when Orca's own update is all that waits, which the pill then names itself. */
+function pillText(
+  headline: AttentionHeadline,
+  dot: boolean,
+  soleApp: AttentionUpdateNotice | undefined,
+  t: Translate
+): { failedLabel: string | null; opensCard: boolean; aria: string; tooltip: string } {
+  const app = soleApp?.app
+  if (soleApp && app?.opensCard) {
+    return { failedLabel: null, opensCard: true, aria: soleApp.tooltip, tooltip: soleApp.tooltip }
+  }
+  const failedLabel = soleApp && app?.phase === 'failed' && app.version ? soleApp.status : null
+  return {
+    failedLabel,
+    opensCard: false,
+    aria: failedLabel ?? attentionPillAria(headline, dot, t),
+    tooltip:
+      headline.kind === 'updates'
+        ? t('statusBar.attention.updates', 'Updates')
+        : t('statusBar.attention.agents', 'Agents')
+  }
+}
+
 export type StatusBarAttentionInput = Readonly<{
   hosts: readonly AttentionHostRow[]
   notices: readonly AttentionUpdateNotice[]
@@ -307,16 +330,12 @@ function OpenablePill({
   const downloadLabel = downloadingVersion && (
     <AppUpdateProgressLabel version={downloadingVersion} />
   )
-  const failedLabel = soleApp?.phase === 'failed' && soleApp.version ? appNotice?.status : null
-  const opensCard = soleApp?.opensCard === true
-  const aria =
-    failedLabel ?? (opensCard ? appNotice?.tooltip : null) ?? attentionPillAria(headline, dot, t)
-  const tooltip =
-    opensCard && appNotice
-      ? appNotice.tooltip
-      : headline.kind === 'updates'
-        ? t('statusBar.attention.updates', 'Updates')
-        : t('statusBar.attention.agents', 'Agents')
+  const { failedLabel, opensCard, aria, tooltip } = pillText(
+    headline,
+    dot,
+    soleApp ? appNotice : undefined,
+    t
+  )
   return (
     <Popover
       open={open}

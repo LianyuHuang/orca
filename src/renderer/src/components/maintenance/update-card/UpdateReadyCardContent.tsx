@@ -26,12 +26,7 @@ export function UpdateReadyContent({
   const cliBusyId = useId()
   const { version, installing } = status
   const action = installing ? (
-    // Stays focusable, so the pressed button keeps focus while it works.
-    <Button
-      size="sm"
-      aria-disabled
-      className="aria-disabled:cursor-default aria-disabled:opacity-60"
-    >
+    <Button size="sm" disabled>
       <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
       {t('auto.components.UpdateCard.restarting', 'Restarting...')}
     </Button>
