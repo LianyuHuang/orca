@@ -1,5 +1,8 @@
 import type { InstallReadiness, QuitAndInstallAdmission } from '#shared/updater/update-status-types'
-import { hasActiveAgentCliUpdate } from '../../agent-cli-update/agent-cli-update-gate'
+import {
+  guardCliUpdatesDuringRestart,
+  hasActiveAgentCliUpdate
+} from '../../agent-cli-update/agent-cli-update-gate'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import type { AvailableUpdate } from '../lifecycle/available-update'
 import type { TeamUpdateRules } from '../lifecycle/team-update-rules'
@@ -54,7 +57,6 @@ export class InstallRequests {
     if (handoff.isAdmitted) {
       return { accepted: true, deferred: true }
     }
-    // Another window can own the CLI update.
     if (trigger === 'manual' && hasActiveAgentCliUpdate()) {
       return { accepted: false, reason: 'busy' }
     }
@@ -73,6 +75,7 @@ export class InstallRequests {
     }
     // A queued check must not repoint the feed while native staging or installation is pending.
     check.stop()
+    guardCliUpdatesDuringRestart(handoff)
     if (
       !quitTimeInstall.isMacStagingDeferred() &&
       deferMacQuitUntilInstallerReady(

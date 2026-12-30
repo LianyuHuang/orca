@@ -6,7 +6,6 @@ import {
   isWindowsSignatureMismatchFailure
 } from '#shared/updater/updater-windows-signature-check'
 
-/** An Orca update failure the panel can retry itself. */
 export type AppUpdateFailure = Readonly<
   {
     detail: string

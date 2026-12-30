@@ -5,7 +5,6 @@ import { cn } from '@/lib/class-names'
 
 export type StatusBarListRowAction = Readonly<{
   label: string
-  /** Replaces the label for assistive tech; the row's target is added to either. */
   spokenLabel?: string
   title?: string
   disabled?: boolean
@@ -15,7 +14,6 @@ export type StatusBarListRowAction = Readonly<{
 export function StatusBarListRow(row: {
   icon: React.ReactNode
   name: React.ReactNode
-  /** Shown on hover of a plain name, and read out with the action. */
   detail?: string
   /** Names the row in its controls, so repeated buttons stay distinct for assistive tech. */
   target: string
@@ -49,14 +47,12 @@ export function StatusBarListRow(row: {
               {detail}
             </span>
           </div>
-          {/* Wraps, so a longer translation is never cut. */}
           <div className="flex flex-wrap gap-x-[7px] text-xs text-muted-foreground tabular-nums">
             {version ? (
               <span dir="ltr" title={row.versionTitle ?? version} className="max-w-full truncate">
                 {version}
               </span>
             ) : null}
-            {/* dir="auto": the translated string sets its own direction. */}
             <span dir="auto" className={cn(row.failed && 'text-destructive')}>
               {onShowFailure ? (
                 <button

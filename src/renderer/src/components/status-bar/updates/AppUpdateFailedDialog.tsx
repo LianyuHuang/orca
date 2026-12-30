@@ -3,6 +3,7 @@ import { AgentCommandFailedDialog } from '@/components/agent-command-failure/Age
 import { Button } from '@/components/ui/button'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { getReleaseNotesUrlForVersion } from '#shared/updater/release-channel'
 import type { AppUpdateFailure } from './app-update-failure'
 
@@ -14,6 +15,9 @@ export function AppUpdateFailedDialog(props: {
 }): React.JSX.Element {
   const { failure, onClose, onRetry, retryDisabled } = props
   const t = useTranslate()
+  const downloadManually = () => {
+    openAppHttpLink(getReleaseNotesUrlForVersion(failure.version), { destination: 'system' })
+  }
   return (
     <AgentCommandFailedDialog
       open
@@ -41,16 +45,7 @@ export function AppUpdateFailedDialog(props: {
       showFooterClose={false}
       action={
         <>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              void window.api.shell
-                .openUrl(getReleaseNotesUrlForVersion(failure.version))
-                .catch(console.error)
-            }
-          >
+          <Button type="button" variant="outline" size="sm" onClick={downloadManually}>
             {t('auto.components.UpdateCard.47126bcf57', 'Download Manually')}
           </Button>
           <Button type="button" size="sm" disabled={retryDisabled} onClick={onRetry}>

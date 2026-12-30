@@ -195,7 +195,6 @@ function useRetryBlocked(
     }
     return retryingVersion ? subscribeAppStoreKeys(['updateStatus'], closeWhenReady) : undefined
   }, [retryingVersion, setOpen])
-  // A restart must not cut off a CLI update running on this computer.
   return install
     ? groups.some((group) => group.hostKey === '' && group.rows.some(agentCliUpdateBusy))
     : retryingVersion !== null
