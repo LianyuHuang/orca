@@ -15,6 +15,9 @@ import {
   type ClaudeForkCheckpoint
 } from './claude-conversation-fork-boundary'
 import { leaveSchedulesWithSource } from './claude-copied-schedules'
+import { applyClaudeReplyEdit, type ClaudeReplyEdit } from './claude-reply-edit-entry'
+import { claudeEntryIsAnchor, stampClaudeForkOrigins } from './claude-fork-lineage'
+import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 import {
   installWorkerSendLedger,
   signalHostedUtilityWorkerLoaded
@@ -28,6 +31,8 @@ export type ClaudeConversationForkWork = {
   sourceSessionId: string
   throughEntryId?: string
   checkpoint?: ClaudeForkCheckpoint
+  /** Copy the whole conversation, with this agent reply's words replaced in the copy only. */
+  editedEntry?: ClaudeReplyEdit
   destinationDirectory: string
   temporaryPath: string
   title?: string
@@ -51,9 +56,19 @@ async function fork(input: ClaudeConversationForkWork) {
   } finally {
     stream.destroy()
   }
-  const throughEntryId = input.checkpoint
-    ? claudeConversationForkBoundary(entries, input.checkpoint)
-    : input.throughEntryId
+  const editedEntryId = input.editedEntry ? applyClaudeReplyEdit(entries, input.editedEntry) : null
+  if (input.editedEntry && !editedEntryId) {
+    return null
+  }
+  // An edit keeps everything after the reply, so its copy has no end row.
+  const throughEntryId = editedEntryId
+    ? undefined
+    : input.checkpoint
+      ? claudeConversationForkBoundary(
+          entries,
+          checkpointInSource(entries, input.sourceSessionId, input.checkpoint)
+        )
+      : input.throughEntryId
   let resumeCursor: string | undefined
   let coverage: string[] = []
   let sourceKeepsSchedules = false
@@ -65,7 +80,7 @@ async function fork(input: ClaudeConversationForkWork) {
       append: async (key, copied) => {
         // A rewind has no checkpoint: it stays the same chat, so it keeps its schedules.
         const schedules = input.checkpoint ? leaveSchedulesWithSource(entries, copied) : null
-        const kept = schedules?.entries ?? copied
+        const kept = schedules?.entries ?? stampClaudeForkOrigins(entries, copied)
         sourceKeepsSchedules = schedules?.sourceKeepsSchedules ?? false
         // Forked compaction boundaries get new uuids too; covered, catch-up does not redraw them.
         coverage = kept.flatMap((entry) =>
@@ -97,11 +112,35 @@ async function fork(input: ClaudeConversationForkWork) {
     ? {
         sessionId: result.sessionId,
         resumeCursor,
+        ...(editedEntryId ? { throughEntryId: editedEntryId } : {}),
         coverage: { unit: 'claude-entry' as const, ids: coverage },
         filePath: join(input.destinationDirectory, `${result.sessionId}.jsonl`),
         ...(sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {})
       }
     : null
+}
+
+/** A checkpoint names rows as the chat first read them; this source may hold them as copies. */
+function checkpointInSource(
+  entries: SessionStoreEntry[],
+  sourceSessionId: string,
+  checkpoint: ClaudeForkCheckpoint
+): ClaudeForkCheckpoint {
+  const here = (anchor: { sessionId: string; uuid: string } | undefined) => {
+    if (!anchor) {
+      return undefined
+    }
+    const row = entries
+      .map((entry) => claudeRecord(entry))
+      .find((candidate) => candidate && claudeEntryIsAnchor(candidate, anchor))
+    return typeof row?.uuid === 'string' ? { sessionId: sourceSessionId, uuid: row.uuid } : anchor
+  }
+  return {
+    ...checkpoint,
+    ...(checkpoint.beforeMessage ? { beforeMessage: here(checkpoint.beforeMessage) } : {}),
+    ...(checkpoint.throughMessage ? { throughMessage: here(checkpoint.throughMessage) } : {}),
+    ...(checkpoint.rootMessage ? { rootMessage: here(checkpoint.rootMessage) } : {})
+  }
 }
 
 async function recover(filePath: string) {

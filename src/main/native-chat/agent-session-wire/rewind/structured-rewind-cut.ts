@@ -6,6 +6,8 @@ import {
 } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { AgentSessionRewindReason } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
+import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type {
   JournalRewindCut,
   JournalRewindSelection
@@ -19,8 +21,13 @@ export function structuredRewindCut(journal: AgentSessionJournal, target: Journa
 }
 
 /** Admission only; already-saved rewinds complete even if their target is no longer eligible. */
-export async function isStructuredRewindTarget(journal: AgentSessionJournal, itemId: string) {
-  return (await journal.reads.rewindTarget(itemId)).eligible
+export async function isStructuredRewindTarget(
+  journal: AgentSessionJournal,
+  itemId: string,
+  edited = false
+) {
+  const target = await journal.reads.rewindTarget(itemId)
+  return edited ? target.editable : target.eligible
 }
 
 export async function providerItemIdOf(
@@ -57,7 +64,8 @@ export async function rewindJournalCut(
           itemId: rewind.itemId,
           provider: record.provider,
           nativeId: head?.nativeId ?? '',
-          portable: rewind.portable
+          portable: rewind.portable,
+          ...(rewind.edit ? { edited: true } : {})
         })
   return { alreadyReplaced, cut }
 }
@@ -71,4 +79,43 @@ export function sourceThreadTurnMembership(
   return identity?.provider === 'codex' && identity.threadId === threadId
     ? identity.turnId
     : lifecycleTurn
+}
+
+/** An edit rewrites the agent's own history, which only a provider that rewinds by copying it allows. */
+export function structuredReplyEditRefusal(
+  edit: { text: string },
+  rewind: { portable: boolean; restoreFiles: boolean; forks: boolean }
+): AgentSessionRewindReason | null {
+  if (rewind.portable || rewind.restoreFiles || !rewind.forks) {
+    return 'unsupported'
+  }
+  return /\S/.test(edit.text) ? null : 'invalid-target'
+}
+
+/** The provider's copy for a cut that needs one; an edit without a copy is refused, never half-applied. */
+export async function forkForStructuredRewind(
+  adapter: Pick<StructuredAgentSessionAdapter, 'forkForRewind'>,
+  input: {
+    record: AgentSessionRecord
+    cut: StructuredRewindCut
+    edit: { text: string } | undefined
+    rewindOperationId: string
+  }
+) {
+  const { record, cut, edit, rewindOperationId } = input
+  if ('beforeMessage' in cut) {
+    return adapter.forkForRewind?.({ record, beforeMessage: cut.beforeMessage, rewindOperationId })
+  }
+  if (!edit) {
+    return undefined
+  }
+  const fork =
+    'editedMessage' in cut
+      ? await adapter.forkForRewind?.({
+          record,
+          editedMessage: { ...cut.editedMessage, text: edit.text },
+          rewindOperationId
+        })
+      : undefined
+  return fork ?? { ok: false as const, reason: 'unsupported' as const }
 }

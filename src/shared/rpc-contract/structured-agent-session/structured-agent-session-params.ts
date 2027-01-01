@@ -238,7 +238,9 @@ export const RewindParams = lazyZodSchema(() =>
       itemId: Identifier('Invalid item id', 4096),
       expectedEpoch: Identifier('Invalid journal epoch'),
       /** Only sent when the host advertises agent-session.rewind-files.v1; older strict hosts reject it. */
-      restoreFiles: z.boolean().optional()
+      restoreFiles: z.boolean().optional(),
+      /** Only sent when the host advertises agent-session.edit-reply.v1; older strict hosts reject it. */
+      replaceText: CompactInstructions.optional()
     })
     .strict()
 )

@@ -249,6 +249,10 @@ export function claudeStructuredLaunchPart(
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
     const chromeArgs = await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
     const resumesTranscript = resumedWithoutRouter ?? (await resumes(launchHome))
+    if (fork?.edited && !resumesTranscript) {
+      // Only the copy holds the edited reply; copying the source again would bring the old words back.
+      throw new Error('claude edited conversation copy is missing')
+    }
     if (fork?.throughEntryId && !resumesTranscript) {
       // Fork sources must pass the same account-history check as resumes.
       await claudeLaunchResumesTranscript({

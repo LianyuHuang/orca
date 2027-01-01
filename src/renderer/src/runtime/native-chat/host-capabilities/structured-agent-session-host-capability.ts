@@ -15,6 +15,7 @@ import {
   AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_SEND_FINGERPRINT_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY,
+  AGENT_SESSION_EDIT_REPLY_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_RECOVERY_CAPABILITY
 } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
@@ -191,6 +192,15 @@ export function useStructuredAgentSessionHostRewindsFiles(target: RuntimeClientT
   return useStructuredAgentSessionHostCapability(
     target,
     AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
+    true
+  )
+}
+
+/** Whether the host accepts `replaceText` on rewind, which keeps an agent reply with new words. */
+export function useStructuredAgentSessionHostEditsReplies(target: RuntimeClientTarget): boolean {
+  return useStructuredAgentSessionHostCapability(
+    target,
+    AGENT_SESSION_EDIT_REPLY_RUNTIME_CAPABILITY,
     true
   )
 }

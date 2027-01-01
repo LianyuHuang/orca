@@ -323,13 +323,18 @@ export function createZcodeConversationCopier(
 }
 
 export function createZcodeForkForRewind(deps: ZcodeConversationCopyDeps) {
-  return async (input: {
-    record: AgentSessionRecord
-    beforeMessage: { sessionId: string; uuid: string }
-    rewindOperationId: string
-  }): Promise<
+  return async (
+    input: { record: AgentSessionRecord; rewindOperationId: string } & (
+      | { beforeMessage: { sessionId: string; uuid: string } }
+      | { editedMessage: { sessionId: string; uuid: string; text: string } }
+    )
+  ): Promise<
     { ok: true; fork: AgentSessionRewindFork } | { ok: false; reason: AgentSessionRewindReason }
   > => {
+    // ZCode copies inside its own server, which takes no changed reply.
+    if (!('beforeMessage' in input)) {
+      return { ok: false, reason: 'unsupported' }
+    }
     const head = agentSessionProviderHandleChainHead(input.record.providerHandleChain)?.handle
     if (!head?.nativeId) {
       return { ok: false, reason: 'invalid-target' }

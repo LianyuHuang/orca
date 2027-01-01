@@ -1,5 +1,6 @@
 import { basename, dirname, join } from 'node:path'
 import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { AgentConversationNotCopiedError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
@@ -49,27 +50,42 @@ export async function copyClaudeConversation(
     recordHome,
     ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])
   ])
-  for (const home of homes) {
-    signal.throwIfAborted()
-    const sourcePath = await resolveSessionFilePath(
-      'claude',
-      sourceSessionId,
-      { claudeProjectsDir: join(home, 'projects'), strictErrors: true },
-      signal
-    )
-    if (!sourcePath) {
-      continue
-    }
-    return (
-      (await materializeClaudeConversationTranscript({
-        sourcePath,
-        sourceSessionId,
-        checkpoint,
-        destinationDirectory: join(destinationHome, 'projects', basename(dirname(sourcePath))),
-        title: input.title,
+  const copyFrom = async (sessionId: string) => {
+    for (const home of homes) {
+      signal.throwIfAborted()
+      const sourcePath = await resolveSessionFilePath(
+        'claude',
+        sessionId,
+        { claudeProjectsDir: join(home, 'projects'), strictErrors: true },
         signal
-      })) ?? Promise.reject(unavailable())
-    )
+      )
+      if (sourcePath) {
+        return materializeClaudeConversationTranscript({
+          sourcePath,
+          sourceSessionId: sessionId,
+          checkpoint,
+          destinationDirectory: join(destinationHome, 'projects', basename(dirname(sourcePath))),
+          title: input.title,
+          signal
+        })
+      }
+    }
+    return null
   }
-  throw unavailable()
+  const headSessionId =
+    input.record &&
+    agentSessionProviderHandleChainHead(input.record.providerHandleChain)?.handle.nativeId
+  if (headSessionId && headSessionId !== sourceSessionId) {
+    // Edited replies live only in the chat's current session, so copy from it when it has the checkpoint.
+    const copy = await copyFrom(headSessionId).catch((error: unknown) => {
+      if (signal.aborted) {
+        throw error
+      }
+      return null
+    })
+    if (copy) {
+      return copy
+    }
+  }
+  return (await copyFrom(sourceSessionId)) ?? Promise.reject(unavailable())
 }

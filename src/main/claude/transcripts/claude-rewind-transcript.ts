@@ -14,11 +14,14 @@ import {
 import { durableWriteTempPath } from '../../filesystem/durable-file-write'
 import type { ClaudeForkCheckpoint } from './claude-conversation-fork-boundary'
 import type { ClaudeConversationForkWork } from './claude-conversation-fork-worker-entry'
+import type { ClaudeReplyEdit } from './claude-reply-edit-entry'
 
 type ConversationCopy = {
   sessionId: string
   resumeCursor: string
   filePath: string
+  /** The source row an edited copy changed. */
+  throughEntryId?: string
   coverage: { unit: 'claude-entry'; ids: string[] }
   sourceKeepsSchedules?: true
 }
@@ -29,6 +32,7 @@ export async function materializeClaudeConversationTranscript(input: {
   sourceSessionId: string
   throughEntryId?: string
   checkpoint?: ClaudeForkCheckpoint
+  editedEntry?: ClaudeReplyEdit
   rewind?: true
   destinationDirectory?: string
   title?: string
@@ -46,6 +50,7 @@ export async function materializeClaudeConversationTranscript(input: {
     sourceSessionId: input.sourceSessionId,
     throughEntryId: input.throughEntryId,
     checkpoint: input.checkpoint,
+    editedEntry: input.editedEntry,
     title: input.title,
     destinationDirectory,
     temporaryPath
@@ -108,21 +113,36 @@ export async function materializeClaudeConversationTranscript(input: {
   }
 }
 
+/** With `editedEntry` the whole source is copied; null when that reply is not one plain text row of it. */
 export async function materializeClaudeRewindTranscript(
   sourcePath: string,
   fork: AgentSessionRewindFork,
-  destinationDirectory?: string
-): Promise<AgentSessionRewindFork> {
-  if (!fork.throughEntryId) {
+  destinationDirectory?: string,
+  editedEntry?: ClaudeReplyEdit
+): Promise<AgentSessionRewindFork | null> {
+  if (!editedEntry && !fork.throughEntryId) {
     return { ...fork, materialized: true, coverage: [] }
   }
   const copy = await materializeClaudeConversationTranscript({
     sourcePath,
     rewind: true,
     sourceSessionId: fork.sourceSessionId,
-    throughEntryId: fork.throughEntryId,
+    ...(editedEntry ? { editedEntry } : { throughEntryId: fork.throughEntryId }),
     destinationDirectory
   })
+  if (editedEntry) {
+    return copy?.throughEntryId
+      ? {
+          ...fork,
+          sessionId: copy.sessionId,
+          throughEntryId: copy.throughEntryId,
+          resumeCursor: copy.resumeCursor,
+          coverage: copy.coverage.ids,
+          materialized: true,
+          edited: true
+        }
+      : null
+  }
   return copy
     ? {
         ...fork,

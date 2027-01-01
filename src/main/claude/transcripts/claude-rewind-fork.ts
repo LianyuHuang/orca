@@ -13,7 +13,9 @@ import { splitTranscriptStreamLines } from '../../native-chat/transcript-streami
 import { claudeLastLaunchedHome } from '../structured/launch/claude-structured-launch-home'
 import { claudeSessionIdForRewind } from '../structured/lifecycle/claude-structured-session-id'
 import { materializeClaudeRewindTranscript } from './claude-rewind-transcript'
+import type { ClaudeReplyEdit } from './claude-reply-edit-entry'
 import { isLocalCommandCaveatRow, LOCAL_COMMAND_CAVEAT_OPEN } from './claude-local-command-caveat'
+import { findClaudeCopiedEntry, type ClaudeEntryAnchor } from './claude-fork-lineage'
 export { isLocalCommandCaveatRow } from './claude-local-command-caveat'
 
 type TranscriptUserRow = {
@@ -79,41 +81,98 @@ export async function readClaudePromptParentUuid(input: {
 }
 
 /** Search the prompt's source session so rewinds across earlier forks still find it. */
-async function resolveClaudeRewindFork(input: {
-  orcaSessionId: string
-  rewindOperationId: string
+async function resolveClaudeRewindFork(
+  input: {
+    orcaSessionId: string
+    rewindOperationId: string
+    head: AgentSessionProviderHandle
+    claudeConfigDirs: readonly string[]
+    destinationConfigDir?: string
+  } & ({ prompt: ClaudeEntryAnchor } | { editedReply: ClaudeReplyEdit })
+): Promise<AgentSessionRewindFork | null> {
+  const source = 'prompt' in input ? await promptCopySource(input) : await headCopySource(input)
+  if (!source) {
+    return null
+  }
+  return materializeClaudeRewindTranscript(
+    source.path,
+    {
+      sessionId: claudeSessionIdForRewind(input.orcaSessionId, input.rewindOperationId),
+      sourceSessionId: source.sessionId,
+      ...(source.throughEntryId ? { throughEntryId: source.throughEntryId } : {}),
+      replacesSessionId: input.head.nativeId
+    },
+    input.destinationConfigDir
+      ? join(input.destinationConfigDir, 'projects', basename(dirname(source.path)))
+      : undefined,
+    'editedReply' in input ? input.editedReply : undefined
+  )
+}
+
+type ClaudeCopySource = { path: string; sessionId: string; throughEntryId?: string }
+
+async function promptCopySource(input: {
   head: AgentSessionProviderHandle
-  prompt: { sessionId: string; uuid: string }
+  prompt: ClaudeEntryAnchor
   claudeConfigDirs: readonly string[]
-  destinationConfigDir?: string
-}): Promise<AgentSessionRewindFork | null> {
+}): Promise<ClaudeCopySource | null> {
+  const prompt =
+    (await claudeAnchorInHead(input.head.nativeId, input.prompt, input.claudeConfigDirs)) ??
+    input.prompt
   for (const claudeConfigDir of new Set(input.claudeConfigDirs)) {
     const parent = await readClaudePromptParentUuid({
-      providerSessionId: input.prompt.sessionId,
-      promptUuid: input.prompt.uuid,
+      providerSessionId: prompt.sessionId,
+      promptUuid: prompt.uuid,
       claudeConfigDir
     })
     if (parent !== undefined) {
-      const fork = {
-        sessionId: claudeSessionIdForRewind(input.orcaSessionId, input.rewindOperationId),
-        sourceSessionId: input.prompt.sessionId,
-        ...(parent ? { throughEntryId: parent } : {}),
-        replacesSessionId: input.head.nativeId
-      }
-      const sourcePath = await resolveSessionFilePath('claude', input.prompt.sessionId, {
+      const path = await resolveSessionFilePath('claude', prompt.sessionId, {
         claudeProjectsDir: join(claudeConfigDir, 'projects'),
         strictErrors: true
       })
-      if (!sourcePath) {
-        return null
-      }
-      return materializeClaudeRewindTranscript(
-        sourcePath,
-        fork,
-        input.destinationConfigDir
-          ? join(input.destinationConfigDir, 'projects', basename(dirname(sourcePath)))
-          : undefined
-      )
+      return path
+        ? { path, sessionId: prompt.sessionId, ...(parent ? { throughEntryId: parent } : {}) }
+        : null
+    }
+  }
+  return null
+}
+
+/** An edit copies the chat's current session whole; the reply takes the new text in the copy. */
+async function headCopySource(input: {
+  head: AgentSessionProviderHandle
+  claudeConfigDirs: readonly string[]
+}): Promise<ClaudeCopySource | null> {
+  for (const claudeConfigDir of new Set(input.claudeConfigDirs)) {
+    const path = await resolveSessionFilePath('claude', input.head.nativeId, {
+      claudeProjectsDir: join(claudeConfigDir, 'projects')
+    })
+    if (path) {
+      return { path, sessionId: input.head.nativeId }
+    }
+  }
+  return null
+}
+
+/**
+ * An edited reply lives only in the copy its edit made. The chat's current session holds every
+ * edit so far, so cut there when it has the prompt, not in the session the prompt was first read from.
+ */
+async function claudeAnchorInHead(
+  headSessionId: string,
+  anchor: ClaudeEntryAnchor,
+  claudeConfigDirs: readonly string[]
+): Promise<ClaudeEntryAnchor | null> {
+  if (anchor.sessionId === headSessionId) {
+    return null
+  }
+  for (const claudeConfigDir of new Set(claudeConfigDirs)) {
+    const headPath = await resolveSessionFilePath('claude', headSessionId, {
+      claudeProjectsDir: join(claudeConfigDir, 'projects')
+    })
+    if (headPath) {
+      const uuid = await findClaudeCopiedEntry(headPath, anchor)
+      return uuid ? { sessionId: headSessionId, uuid } : null
     }
   }
   return null
@@ -122,7 +181,8 @@ async function resolveClaudeRewindFork(input: {
 /** Search all known account homes because the chat's account may have changed. */
 export const claudeForkForRewind: NonNullable<
   StructuredAgentSessionAdapter['forkForRewind']
-> = async ({ record, beforeMessage, rewindOperationId }) => {
+> = async (input) => {
+  const { record, rewindOperationId } = input
   const head = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
   if (!head) {
     return { ok: false, reason: 'invalid-target' }
@@ -131,17 +191,20 @@ export const claudeForkForRewind: NonNullable<
   const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome).path
   // The fork goes where the chat continues, which the launch check also searches.
   const chatHome = claudeLastLaunchedHome(record) ?? recordHome
+  const claudeConfigDirs = [
+    chatHome,
+    recordHome,
+    ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])
+  ]
   const fork = await resolveClaudeRewindFork({
     orcaSessionId: record.sessionId,
     rewindOperationId,
     head,
-    prompt: beforeMessage,
     destinationConfigDir: chatHome,
-    claudeConfigDirs: [
-      chatHome,
-      recordHome,
-      ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])
-    ]
+    claudeConfigDirs,
+    ...('beforeMessage' in input
+      ? { prompt: input.beforeMessage }
+      : { editedReply: input.editedMessage })
   })
   return fork ? { ok: true, fork } : { ok: false, reason: 'invalid-target' }
 }

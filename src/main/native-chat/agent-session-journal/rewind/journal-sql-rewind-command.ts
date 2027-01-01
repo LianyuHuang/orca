@@ -11,6 +11,7 @@ import { assertJournalFence } from '../writing/journal-write-guards'
 import type { JournalWriterCommand } from '../writing/journal-writer-command'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { planJournalDomainRewindCut } from './journal-domain-rewind-cut'
+import { replaceJournalReplyText } from './journal-domain-reply-edit'
 import {
   readJournalDomainContextHead,
   journalDomainPublicCursor
@@ -97,7 +98,8 @@ export function applyJournalSqlRewindCommand(
         itemId: rewind.itemId,
         provider: record.provider,
         nativeId: handle?.nativeId ?? '',
-        portable: rewind.portable
+        portable: rewind.portable,
+        ...(rewind.edit ? { edited: true } : {})
       })
     if (!plan) {
       throw new Error('agent_session_rewind:invalid-target')
@@ -166,6 +168,11 @@ export function applyJournalSqlRewindCommand(
     commit.removedItemIds = removed.removedItemIds
     commit.removedTurnIds = removed.removedTurnIds
     commit.items = removed.items
+    if (rewind.edit) {
+      commit.items.push(
+        ...replaceJournalReplyText(db, target, rewind.itemId, rewind.edit.text, sequence)
+      )
+    }
     if (!local) {
       const origin =
         nativeOrigin ??

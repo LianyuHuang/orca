@@ -26176,6 +26176,15 @@
         "website": "Opens {{agent}}'s website.",
         "orCheckCommand": "Or check its Command in Settings › Agents",
         "checkCommand": "Check its Command in Settings › Agents"
+      },
+      "replyEdit": {
+        "action": "Edit this response",
+        "tooltip": "Edit this response. The agent continues as if it had written your version.",
+        "field": "Edit response",
+        "hint": "Later messages are kept. The agent continues as if it had written this.",
+        "cancel": "Cancel",
+        "saving": "Saving…",
+        "save": "Save"
       }
     },
     "tab": {

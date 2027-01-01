@@ -12,8 +12,12 @@ import type { StructuredAgentSessionQueuedMessagesController } from '../../queue
 import type { NativeChatWaitingAgentMail } from '../../queue/NativeChatWaitingAgentMailActions'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
 
+import type { NativeChatReplyEditSurface } from '../../messages/actions/native-chat-reply-edit-context'
 type StructuredController = ReturnType<typeof useStructuredAgentSession>
-type RowRewind = { surface: NativeChatRewindSurface | undefined }
+type RowRewind = {
+  surface: NativeChatRewindSurface | undefined
+  replyEdit?: NativeChatReplyEditSurface
+}
 
 export function useStructuredNativeChatSubmitReveal(
   controller: Pick<StructuredController, 'respond' | 'queuedMessages' | 'capturePresentation'> & {

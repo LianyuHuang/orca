@@ -232,11 +232,13 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     beforeTurnId: string
   }): Promise<{ ok: true } | { ok: false; reason: AgentSessionRewindReason }>
   /** Save the rewind fork before changing journal/record; refusals preserve the conversation, even at rest. */
-  forkForRewind?(input: {
-    record: AgentSessionRecord
-    beforeMessage: { sessionId: string; uuid: string }
-    rewindOperationId: string
-  }): Promise<
+  forkForRewind?(
+    input: { record: AgentSessionRecord; rewindOperationId: string } & (
+      | { beforeMessage: { sessionId: string; uuid: string } }
+      /** Copy the whole conversation; this agent reply takes the new text. */
+      | { editedMessage: { sessionId: string; uuid: string; text: string } }
+    )
+  ): Promise<
     { ok: true; fork: AgentSessionRewindFork } | { ok: false; reason: AgentSessionRewindReason }
   >
   /** Return provider compaction admission; translator ends the command turn unless child-exit recovery does first. */

@@ -44,6 +44,7 @@ import { useSharedBotHeldMessages } from './delivery/shared-bot-held-messages'
 import { hostStatesTurnScopes } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { queuedMessagesBlockRewind } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { useStructuredAgentSessionRewind } from '../../messages/actions/use-structured-agent-session-rewind'
+import { useStructuredAgentSessionReplyEdit } from '../../messages/actions/use-structured-agent-session-reply-edit'
 import { useStructuredAgentSessionTranscript } from './use-structured-agent-session-transcript'
 
 export function useStructuredAgentSession(
@@ -194,6 +195,19 @@ export function useStructuredAgentSession(
     write,
     capturePresentation
   })
+  const replyEdit = useStructuredAgentSessionReplyEdit({
+    target,
+    journalItems: transportState.journalItems,
+    epoch: state.epoch,
+    // Like rewind, never into what came along when the chat moved here.
+    contextFloorSequence: Math.max(
+      contextFloor?.sequence ?? 0,
+      (transportEnabled ? options.rewind?.inheritedThrough : undefined) ?? 0
+    ),
+    // A Member rewinds only their own chats, and never rewrites an agent's words.
+    rewind: rewind.memberReason ? undefined : rewind.surface,
+    write
+  })
   const { messages, ...transcript } = useStructuredAgentSessionTranscript({
     target,
     sessionId,
@@ -255,7 +269,7 @@ export function useStructuredAgentSession(
     /** The transcript has caught up with the host since this pane last started reading. */
     readCurrent: transportEnabled && readCurrent,
     catchUpFailed,
-    rewind,
+    rewind: { ...rewind, replyEdit },
     // Clear and compact are, like a rewind, for a Member's own chats.
     conversationCommands: rewind.memberReason ? undefined : options.conversationCommands,
     accountUsage: options.accountUsage,

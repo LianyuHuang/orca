@@ -24,7 +24,9 @@ import {
 import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
 import { NativeChatAgentControls } from '../actions/NativeChatAgentControls'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
-import { NativeChatForkAction } from '../actions/NativeChatForkAction'
+import { NativeChatReplyRowActions } from '../actions/NativeChatEditReplyAction'
+import { NativeChatReplyEditor } from '../actions/NativeChatReplyEditor'
+import { useNativeChatReplyEdit } from '../actions/native-chat-reply-edit-context'
 import type { useNativeChatWorkRun } from '../../tools/runs/use-native-chat-work-run'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatGalleryMessageContext } from '../../media/images/gallery/native-chat-image-gallery-context'
@@ -99,6 +101,10 @@ export function NativeChatAssistantMessageRow({
     (endsResponse ?? (words.length > 0 && !continuesTurn)) &&
     (words.length > 0 || hasImages) &&
     activeTurnIsWorking !== true
+  const { edit, editor } = useNativeChatReplyEdit(
+    message.id,
+    showControls && message.role === 'assistant' && !quiet.quiet
+  )
 
   return (
     <div
@@ -121,7 +127,9 @@ export function NativeChatAssistantMessageRow({
         runtimeContext={runtimeContext}
         enablePreview={runtimeContext !== undefined}
       />
-      {shownWords ? (
+      {editor ? (
+        <NativeChatReplyEditor itemId={message.id} words={words} edit={editor} />
+      ) : shownWords ? (
         <NativeChatPacedMarkdown
           rowKey={message.id}
           data-native-chat-find-entry={isSystem ? undefined : message.id}
@@ -148,7 +156,7 @@ export function NativeChatAssistantMessageRow({
           <NativeChatToolRun {...toolRun} />
         </NativeChatGalleryMessageContext>
       ) : null}
-      {showControls ? (
+      {showControls && !editor ? (
         <NativeChatAgentControls
           markdown={quiet.quiet ? nativeChatNothingToReportLabel(t) : words}
           messageId={message.role === 'assistant' ? message.id : undefined}
@@ -158,7 +166,7 @@ export function NativeChatAssistantMessageRow({
               props.onScrollMessageToTop(rowRef.current)
             }
           }}
-          action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
+          action={<NativeChatReplyRowActions itemId={message.id} fork={fork} edit={edit} />}
           className={cn(
             'mt-3.5 w-fit select-none',
             !latestResponse &&

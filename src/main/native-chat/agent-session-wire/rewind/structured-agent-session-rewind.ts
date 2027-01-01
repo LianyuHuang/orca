@@ -22,7 +22,9 @@ import { conversationCommandBlocked } from '../operations/structured-conversatio
 import { completedStructuredRewind } from './structured-rewind-replay'
 import { rewindRefusal, rewindRefusalBehindClear } from './structured-rewind-refusal'
 import {
+  forkForStructuredRewind,
   isStructuredRewindTarget,
+  structuredReplyEditRefusal,
   providerItemIdOf,
   structuredRewindCut
 } from './structured-rewind-cut'
@@ -58,8 +60,10 @@ export async function rewindStructuredAgentSession(
   const fields = {
     itemId: params.itemId,
     expectedEpoch: params.expectedEpoch,
-    ...(params.restoreFiles !== undefined ? { restoreFiles: params.restoreFiles } : {})
+    ...(params.restoreFiles !== undefined ? { restoreFiles: params.restoreFiles } : {}),
+    ...(params.replaceText !== undefined ? { replaceText: params.replaceText } : {})
   }
+  const edit = params.replaceText === undefined ? undefined : { text: params.replaceText }
   const operation = { method: 'agentSession.rewind', fields }
   // A fork or a fresh session can be saved without a running agent; other rewinds require the provider itself.
   const agent = store.getConversation(sessionId)?.provider
@@ -127,6 +131,16 @@ export async function rewindStructuredAgentSession(
           if (rewindInDoubt(record)) {
             return rewindRefusal('outcome-unknown')
           }
+          const editRefused =
+            edit &&
+            structuredReplyEditRefusal(edit, {
+              portable,
+              restoreFiles,
+              forks: ctx.adapter.forkForRewind !== undefined
+            })
+          if (editRefused) {
+            return rewindRefusal(editRefused)
+          }
           // A kept agent not yet attached still holds the turns a portable rewind drops; its stop can't reach it.
           if (
             portable &&
@@ -142,7 +156,7 @@ export async function rewindStructuredAgentSession(
           if (ctx.journal.cursor().epoch !== params.expectedEpoch) {
             return rewindRefusal('stale-epoch')
           }
-          if (!(await isStructuredRewindTarget(ctx.journal, params.itemId))) {
+          if (!(await isStructuredRewindTarget(ctx.journal, params.itemId, edit !== undefined))) {
             return rewindRefusal('invalid-target')
           }
           const head = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
@@ -152,7 +166,8 @@ export async function rewindStructuredAgentSession(
                   itemId: params.itemId,
                   provider: record.provider,
                   nativeId: head?.nativeId ?? '',
-                  portable
+                  portable,
+                  ...(edit ? { edited: true } : {})
                 })
               : null
           if (!cut) {
@@ -168,14 +183,12 @@ export async function rewindStructuredAgentSession(
               return rewindRefusal(fileProblem)
             }
           }
-          const fork =
-            'beforeMessage' in cut
-              ? await ctx.adapter.forkForRewind?.({
-                  record,
-                  beforeMessage: cut.beforeMessage,
-                  rewindOperationId: clientOperationId
-                })
-              : undefined
+          const fork = await forkForStructuredRewind(ctx.adapter, {
+            record,
+            cut,
+            edit,
+            rewindOperationId: clientOperationId
+          })
           if (fork && !fork.ok) {
             return rewindRefusal(fork.reason)
           }
@@ -198,6 +211,7 @@ export async function rewindStructuredAgentSession(
             providerItemId: await providerItemIdOf(ctx.journal, params.itemId),
             expectedEpoch: params.expectedEpoch,
             ...(restoreFiles ? { restoreFiles: true } : {}),
+            ...(edit ? { edit } : {}),
             phase: 'prepared',
             ...(fork?.ok
               ? {

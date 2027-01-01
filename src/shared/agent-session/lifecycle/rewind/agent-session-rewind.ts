@@ -47,6 +47,8 @@ export type AgentSessionRewindParams = {
   expectedEpoch: string
   /** Only sent to hosts advertising agent-session.rewind-files.v1. */
   restoreFiles?: boolean
+  /** `itemId` is an agent reply: keep it with this text and drop what follows. Only sent to hosts advertising agent-session.edit-reply.v1. */
+  replaceText?: string
 }
 /** A restore that stopped midway and couldn't be put back; the backup is the only copy of what it replaced. */
 export type AgentSessionRewindPartlyRestored = { folder: string; backupDir: string }
@@ -70,6 +72,8 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
     providerItemId: Key.optional(),
     expectedEpoch: Key,
     restoreFiles: z.boolean().optional(),
+    // The target is an agent reply kept with this text; saved so crash recovery writes the same words.
+    edit: z.object({ text: z.string().min(1) }).optional(),
     filesRestored: z.boolean().optional(),
     filesKeptOfUnknownAge: z.boolean().optional(),
     filesRollbackIncomplete: z.boolean().optional(),
@@ -91,6 +95,8 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
         materialized: z.boolean().optional(),
         resumeCursor: Key.optional(),
         coverage: z.array(Key).optional(),
+        // The copy holds an edited reply the source lacks, so it can never be remade from the source.
+        edited: z.literal(true).optional(),
         // The chat's session when it was rewound; a later head means the fork no longer applies.
         replacesSessionId: Key
       })
@@ -178,6 +184,22 @@ export function isAgentSessionRewindTarget(
   return (
     item.turnScope?.kind !== 'unknown' &&
     (item.turnScope?.kind !== 'turn' || turnOpener(item.turnScope.turnItemId) === item.itemId)
+  )
+}
+
+/** A finished agent reply made only of text; the journal also requires it to end its turn. */
+export function isAgentSessionReplyEditTarget(
+  item: Pick<AgentJournalRenderItem, 'itemId' | 'body' | 'turnScope'>
+): boolean {
+  const key = parseAgentJournalItemKey(item.itemId)
+  return (
+    item.body.kind === 'message' &&
+    item.body.role === 'assistant' &&
+    key?.provider === 'claude' &&
+    // Resumed history has no turn records: its rows are scoped to the thread.
+    (item.turnScope?.kind === 'turn' || item.turnScope?.kind === 'thread') &&
+    item.body.blocks.length > 0 &&
+    item.body.blocks.every((block) => block.type === 'text')
   )
 }
 

@@ -1,6 +1,9 @@
 import { decodePersistedAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { isReadableAgentSessionStoreRecord } from '../../../runtime/agent-session/records/agent-session-store-row-rules'
-import { isAgentSessionRewindTarget } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import {
+  isAgentSessionReplyEditTarget,
+  isAgentSessionRewindTarget
+} from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
@@ -13,6 +16,8 @@ export type JournalRewindTarget = {
   floor: AgentJournalCursor | null
   sequence: number | null
   eligible: boolean
+  /** An agent reply whose text can be replaced: plain text, outside any running turn. */
+  editable: boolean
 }
 
 /** Admission reads the target, its containing turn and the clear floor in one snapshot. */
@@ -58,15 +63,20 @@ export function readJournalDomainRewindTarget(
     AND anchor.session_id=selected.session_id AND anchor.epoch=selected.epoch AND anchor.item_id=? AND anchor.hidden=0
     AND (selected.sequence,selected.sequence_index,selected.ordinal)<=(anchor.sequence,anchor.sequence_index,anchor.ordinal)`)
       .get(...scope.prefix, itemId, boundary.itemId) !== undefined
+  const reachable = Boolean(
+    selected &&
+    !inherited &&
+    selected.sequence > cameAlong &&
+    (!floor || selected.sequence > floor.sequence)
+  )
   return {
+    editable: reachable && selected !== undefined && isEditableReply(scope, selected, item),
     cursor: { epoch, sequence: Number(head.last_sequence) },
     floor,
     sequence: selected?.sequence ?? null,
     eligible: Boolean(
       selected &&
-      !inherited &&
-      selected.sequence > cameAlong &&
-      (!floor || selected.sequence > floor.sequence) &&
+      reachable &&
       isAgentSessionRewindTarget(selected, (turnItemId) => {
         // A Claude turn names its send's echo, an alias of the selected send's row.
         const opener = readAgentJournalTurn(item(turnItemId)?.body)?.userItemId
@@ -74,4 +84,28 @@ export function readJournalDomainRewindTarget(
       })
     )
   }
+}
+
+/** The copy replaces one row in place, so any settled plain-text reply can take new words. */
+function isEditableReply(
+  scope: JournalSqlScope,
+  selected: AgentJournalRenderItem,
+  item: (key: string) => AgentJournalRenderItem | undefined
+): boolean {
+  if (!isAgentSessionReplyEditTarget(selected)) {
+    return false
+  }
+  if (selected.turnScope?.kind === 'turn') {
+    const turn = readAgentJournalTurn(item(selected.turnScope.turnItemId)?.body)
+    if (!turn || turn.state === 'running') {
+      return false
+    }
+  }
+  return (
+    scope.db
+      .prepare(
+        `SELECT 1 FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0 AND root=1`
+      )
+      .get(...scope.prefix, selected.itemId) !== undefined
+  )
 }

@@ -18,6 +18,8 @@ export type JournalRewindSelection = {
   provider: string
   nativeId: string
   portable?: boolean
+  /** Replace the selected agent reply's words and remove nothing. */
+  edited?: boolean
 }
 export type JournalRewindCut = {
   floor: number
@@ -25,6 +27,7 @@ export type JournalRewindCut = {
 } & (
   | { beforeTurnId: string; keptTurnId: string | null }
   | { beforeMessage: { sessionId: string; uuid: string } }
+  | { editedMessage: { sessionId: string; uuid: string } }
   | { freshSession: true }
 )
 
@@ -66,6 +69,19 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
     boundary: rewindPosition(selected),
     nativeId: target.nativeId,
     byTurnRecord: messageAnchored || target.portable === true
+  }
+  if (target.edited) {
+    if (key?.provider !== 'claude' || target.provider !== 'claude') {
+      return null
+    }
+    // A boundary past every row: the reply and all that follows it stay.
+    membership.boundary = { sequence: Number.MAX_SAFE_INTEGER, sequenceIndex: 0, ordinal: 0 }
+    const cut: JournalRewindCut = {
+      floor,
+      providerItemId,
+      editedMessage: { sessionId: key.sessionId, uuid: key.uuid }
+    }
+    return { cut, membership }
   }
   if (target.portable) {
     const cut: JournalRewindCut = { floor, providerItemId, freshSession: true }
